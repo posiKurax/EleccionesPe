@@ -25,6 +25,8 @@ Luego abre `http://localhost:3000`.
 ## Como funciona
 
 - La ruta `app/api/participantes/route.js` hace la consulta a ONPE con los headers requeridos.
+- Cada consulta exitosa se guarda en `data/onpe-participantes-history.jsonl` para mantener un historial de evolucion.
+- Puedes consultar el historial desde `GET /api/participantes/historial?limit=100`.
 - La pantalla principal consume `/api/participantes` y muestra el ranking presidencial, votos validos y porcentajes.
 - El refresco automatico ocurre cada 5 minutos y tambien se puede forzar con el boton "Actualizar ahora".
 

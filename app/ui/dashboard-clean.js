@@ -74,21 +74,31 @@ function getSnapshotCountedPercent(snapshot) {
   return typeof countedPercent === "number" ? countedPercent : null;
 }
 
-const PROJECTION_TARGETS = [80, 84, 88, 92, 96, 100];
+const PROJECTION_TARGETS = [90, 92, 94, 96, 98, 100];
 const PROJECTION_SERIES_COLORS = ["#b14623", "#1f7a8c", "#7a5cfa", "#2f9e44", "#c2255c"];
 
+function formatVoteShort(value) {
+  if (typeof value !== "number") return "";
+  if (Math.abs(value) >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
+  if (Math.abs(value) >= 1_000) return `${(value / 1_000).toFixed(0)}K`;
+  return String(Math.round(value));
+}
+
 function buildCombinedProjectionChartData(participants) {
-  const chartWidth = 860;
-  const chartHeight = 280;
-  const paddingTop = 22;
-  const paddingRight = 20;
-  const paddingBottom = 22;
-  const paddingLeft = 22;
+  const chartWidth = 900;
+  const chartHeight = 360;
+  const paddingTop = 36;
+  const paddingRight = 84;
+  const paddingBottom = 50;
+  const paddingLeft = 72;
+  const drawWidth = chartWidth - paddingLeft - paddingRight;
+  const drawHeight = chartHeight - paddingTop - paddingBottom;
 
   const series = participants.map((participant, index) => ({
     code: participant.codigoAgrupacionPolitica,
     name: participant.nombreCandidato,
     color: PROJECTION_SERIES_COLORS[index % PROJECTION_SERIES_COLORS.length],
+    currentCountedPercent: participant.currentCountedPercent,
     points: participant.projections.filter(
       (projection) => typeof projection.projectedVotes === "number"
     )
@@ -100,56 +110,106 @@ function buildCombinedProjectionChartData(participants) {
     return {
       chartWidth,
       chartHeight,
+      paddingLeft,
+      paddingRight,
+      paddingTop,
+      paddingBottom,
       targets: PROJECTION_TARGETS,
       hasData: false,
-      series: []
+      series: [],
+      gridLines: [],
+      currentX: null,
+      currentPct: null
     };
   }
 
   const minVotes = Math.min(...allValues);
   const maxVotes = Math.max(...allValues);
   const voteRange = maxVotes - minVotes || 1;
+  const paddedMin = minVotes - voteRange * 0.12;
+  const paddedMax = maxVotes + voteRange * 0.12;
+  const paddedRange = paddedMax - paddedMin;
+
   const stepX =
-    PROJECTION_TARGETS.length > 1
-      ? (chartWidth - paddingLeft - paddingRight) / (PROJECTION_TARGETS.length - 1)
-      : 0;
+    PROJECTION_TARGETS.length > 1 ? drawWidth / (PROJECTION_TARGETS.length - 1) : 0;
+
+  function toX(targetIndex) {
+    return paddingLeft + stepX * targetIndex;
+  }
+
+  function toY(votes) {
+    const normalized = (votes - paddedMin) / paddedRange;
+    return chartHeight - paddingBottom - normalized * drawHeight;
+  }
+
+  const GRID_COUNT = 5;
+  const gridLines = Array.from({ length: GRID_COUNT }, (_, i) => {
+    const fraction = i / (GRID_COUNT - 1);
+    const votes = paddedMin + fraction * paddedRange;
+    const y = chartHeight - paddingBottom - fraction * drawHeight;
+    return { y, votes };
+  });
 
   const projectedSeries = series
     .map((item) => {
       const plottedPoints = item.points.map((point) => {
         const targetIndex = PROJECTION_TARGETS.indexOf(point.target);
-        const x = paddingLeft + stepX * (targetIndex < 0 ? 0 : targetIndex);
-        const normalized = (point.projectedVotes - minVotes) / voteRange;
-        const y =
-          chartHeight -
-          paddingBottom -
-          normalized * (chartHeight - paddingTop - paddingBottom);
-
         return {
           ...point,
-          x,
-          y
+          x: toX(targetIndex < 0 ? 0 : targetIndex),
+          y: toY(point.projectedVotes)
         };
       });
 
       const path = plottedPoints
-        .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
+        .map((point, i) => {
+          if (i === 0) return `M ${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+          const prev = plottedPoints[i - 1];
+          const cpX = (point.x - prev.x) / 3;
+          return `C ${(prev.x + cpX).toFixed(1)} ${prev.y.toFixed(1)} ${(point.x - cpX).toFixed(1)} ${point.y.toFixed(1)} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+        })
         .join(" ");
 
-      return {
-        ...item,
-        plottedPoints,
-        path
-      };
+      const baseY = chartHeight - paddingBottom;
+      const first = plottedPoints[0];
+      const last = plottedPoints[plottedPoints.length - 1];
+      const areaPath = `${path} L ${last.x.toFixed(1)} ${baseY} L ${first.x.toFixed(1)} ${baseY} Z`;
+
+      return { ...item, plottedPoints, path, areaPath };
     })
     .filter((item) => item.plottedPoints.length > 1);
+
+  const currentPct =
+    participants.find((p) => typeof p.currentCountedPercent === "number")
+      ?.currentCountedPercent ?? null;
+
+  let currentX = null;
+  if (typeof currentPct === "number") {
+    const lower = [...PROJECTION_TARGETS].reverse().find((t) => t <= currentPct);
+    const upper = PROJECTION_TARGETS.find((t) => t > currentPct);
+    if (lower !== undefined && upper !== undefined) {
+      const lowerIdx = PROJECTION_TARGETS.indexOf(lower);
+      const upperIdx = PROJECTION_TARGETS.indexOf(upper);
+      const fraction = (currentPct - lower) / (upper - lower);
+      currentX = toX(lowerIdx) + fraction * (toX(upperIdx) - toX(lowerIdx));
+    } else if (lower !== undefined) {
+      currentX = toX(PROJECTION_TARGETS.indexOf(lower));
+    }
+  }
 
   return {
     chartWidth,
     chartHeight,
+    paddingLeft,
+    paddingRight,
+    paddingTop,
+    paddingBottom,
     targets: PROJECTION_TARGETS,
     hasData: projectedSeries.length > 0,
-    series: projectedSeries
+    series: projectedSeries,
+    gridLines,
+    currentX,
+    currentPct
   };
 }
 
@@ -243,11 +303,22 @@ function buildVoteGainHistory(historySnapshots, participants) {
     const currentCountedPercent = getSnapshotCountedPercent(
       orderedSnapshots[orderedSnapshots.length - 1]
     );
+    const currentPorcentaje =
+      typeof participant.porcentajeVotosValidos === "number" &&
+      participant.porcentajeVotosValidos > 0
+        ? participant.porcentajeVotosValidos
+        : null;
+    const estimatedCurrentTotalVotes =
+      currentPorcentaje !== null && typeof lastVotes === "number"
+        ? lastVotes / (currentPorcentaje / 100)
+        : null;
+
     const projections = PROJECTION_TARGETS.map((target) => {
       if (typeof lastVotes !== "number" || typeof currentCountedPercent !== "number") {
         return {
           target,
           projectedVotes: null,
+          projectedPercent: null,
           deltaVotes: null,
           reached: false
         };
@@ -257,6 +328,7 @@ function buildVoteGainHistory(historySnapshots, participants) {
         return {
           target,
           projectedVotes: lastVotes,
+          projectedPercent: currentPorcentaje,
           deltaVotes: 0,
           reached: true
         };
@@ -266,6 +338,7 @@ function buildVoteGainHistory(historySnapshots, participants) {
         return {
           target,
           projectedVotes: null,
+          projectedPercent: null,
           deltaVotes: null,
           reached: false
         };
@@ -273,10 +346,18 @@ function buildVoteGainHistory(historySnapshots, participants) {
 
       const deltaPercent = target - currentCountedPercent;
       const deltaVotes = averageVotesPerCountedPoint * deltaPercent;
+      const pv = lastVotes + deltaVotes;
+      const projectedTotalVotes =
+        estimatedCurrentTotalVotes !== null && currentCountedPercent > 0
+          ? estimatedCurrentTotalVotes * (target / currentCountedPercent)
+          : null;
+      const projectedPercent =
+        projectedTotalVotes !== null ? (pv / projectedTotalVotes) * 100 : null;
 
       return {
         target,
-        projectedVotes: lastVotes + deltaVotes,
+        projectedVotes: pv,
+        projectedPercent,
         deltaVotes,
         reached: false
       };
@@ -701,7 +782,7 @@ export default function DashboardClean({
           <section className="panel projection-panel">
             <div className="section-heading">
               <h2>Proyecciones por avance ONPE</h2>
-              <p className="section-note">Estimacion por tendencia reciente hacia 80, 84, 88, 92, 96 y 100% de actas contabilizadas.</p>
+              <p className="section-note">Tendencia de las ultimas {RECENT_UPDATES_WINDOW} actualizaciones proyectada hacia 90, 92, 94, 96, 98 y 100% de actas contabilizadas.</p>
             </div>
             {combinedProjectionChart.hasData ? (
               <>
@@ -712,32 +793,138 @@ export default function DashboardClean({
                     role="img"
                     aria-label="Grafico combinado de proyecciones de los 5 candidatos"
                   >
-                    {combinedProjectionChart.series.map((series) => (
-                      <g key={`series-${series.code}`}>
-                        <path
-                          className="projection-chart-line"
-                          d={series.path}
-                          style={{ stroke: series.color }}
+                    <defs>
+                      {combinedProjectionChart.series.map((series) => (
+                        <linearGradient
+                          key={`grad-${series.code}`}
+                          id={`grad-${series.code}`}
+                          x1="0" y1="0" x2="0" y2="1"
+                        >
+                          <stop offset="0%" stopColor={series.color} stopOpacity="0.18" />
+                          <stop offset="100%" stopColor={series.color} stopOpacity="0.01" />
+                        </linearGradient>
+                      ))}
+                    </defs>
+
+                    {/* Lineas horizontales de la grilla */}
+                    {combinedProjectionChart.gridLines.map((line, i) => (
+                      <g key={`grid-${i}`}>
+                        <line
+                          x1={combinedProjectionChart.paddingLeft}
+                          y1={line.y}
+                          x2={combinedProjectionChart.chartWidth - combinedProjectionChart.paddingRight}
+                          y2={line.y}
+                          className="projection-grid-line"
                         />
-                        {series.plottedPoints.map((point) => (
-                          <circle
-                            className="projection-chart-point"
-                            key={`${series.code}-${point.target}`}
-                            cx={point.x}
-                            cy={point.y}
-                            r="3.6"
-                            style={{ stroke: series.color }}
-                          />
-                        ))}
+                        <text
+                          x={combinedProjectionChart.paddingLeft - 8}
+                          y={line.y + 4}
+                          className="projection-y-label"
+                          textAnchor="end"
+                        >
+                          {formatVoteShort(line.votes)}
+                        </text>
                       </g>
                     ))}
-                  </svg>
-                  <div className="projection-chart-labels" aria-hidden="true">
-                    {combinedProjectionChart.targets.map((target) => (
-                      <span key={`combined-label-${target}`}>{target}%</span>
+
+                    {/* Etiquetas del eje X */}
+                    {combinedProjectionChart.targets.map((target, i) => {
+                      const x = combinedProjectionChart.paddingLeft +
+                        (i / (combinedProjectionChart.targets.length - 1)) *
+                        (combinedProjectionChart.chartWidth - combinedProjectionChart.paddingLeft - combinedProjectionChart.paddingRight);
+                      return (
+                        <text
+                          key={`xlabel-${target}`}
+                          x={x}
+                          y={combinedProjectionChart.chartHeight - combinedProjectionChart.paddingBottom + 22}
+                          className="projection-x-label"
+                          textAnchor="middle"
+                        >
+                          {target}%
+                        </text>
+                      );
+                    })}
+
+                    {/* Marcador de posicion actual */}
+                    {typeof combinedProjectionChart.currentX === "number" && (
+                      <>
+                        <line
+                          x1={combinedProjectionChart.currentX}
+                          y1={combinedProjectionChart.paddingTop}
+                          x2={combinedProjectionChart.currentX}
+                          y2={combinedProjectionChart.chartHeight - combinedProjectionChart.paddingBottom}
+                          className="projection-current-line"
+                        />
+                        <text
+                          x={combinedProjectionChart.currentX}
+                          y={combinedProjectionChart.paddingTop - 10}
+                          className="projection-current-label"
+                          textAnchor="middle"
+                        >
+                          {formatPercent(combinedProjectionChart.currentPct)} actual
+                        </text>
+                      </>
+                    )}
+
+                    {/* Areas de relleno */}
+                    {combinedProjectionChart.series.map((series) => (
+                      <path
+                        key={`area-${series.code}`}
+                        d={series.areaPath}
+                        fill={`url(#grad-${series.code})`}
+                      />
                     ))}
-                  </div>
+
+                    {/* Lineas bezier */}
+                    {combinedProjectionChart.series.map((series) => (
+                      <path
+                        key={`line-${series.code}`}
+                        d={series.path}
+                        className="projection-chart-line"
+                        style={{ stroke: series.color }}
+                      />
+                    ))}
+
+                    {/* Puntos */}
+                    {combinedProjectionChart.series.map((series) =>
+                      series.plottedPoints.map((point) => (
+                        <circle
+                          key={`dot-${series.code}-${point.target}`}
+                          cx={point.x}
+                          cy={point.y}
+                          r={point.reached ? "5" : "4"}
+                          className="projection-chart-point"
+                          style={{
+                            stroke: series.color,
+                            fill: point.reached ? series.color : "#fffbf5"
+                          }}
+                        />
+                      ))
+                    )}
+
+                    {/* Etiquetas de valor final (100%) */}
+                    {combinedProjectionChart.series.map((series) => {
+                      const last = series.plottedPoints[series.plottedPoints.length - 1];
+                      return (
+                        <text
+                          key={`endlabel-${series.code}`}
+                          x={last.x + 10}
+                          y={last.y + 4}
+                          className="projection-end-label"
+                          style={{ fill: series.color }}
+                        >
+                          <tspan>{formatVoteShort(last.projectedVotes)}</tspan>
+                          {typeof last.projectedPercent === "number" && (
+                            <tspan dx="4" className="projection-end-label-pct">
+                              {last.projectedPercent.toFixed(2)}%
+                            </tspan>
+                          )}
+                        </text>
+                      );
+                    })}
+                  </svg>
                 </div>
+
                 <div className="projection-legend">
                   {combinedProjectionChart.series.map((series) => (
                     <div className="projection-legend-item" key={`legend-${series.code}`}>

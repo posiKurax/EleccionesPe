@@ -402,15 +402,16 @@ pre {
 }
 
 .projection-chart-wrap {
-  margin-top: 16px;
-  padding: 10px 12px 8px;
+  margin-top: 20px;
+  padding: 0;
   border: 1px solid rgba(126, 76, 40, 0.16);
-  border-radius: 14px;
-  background: rgba(255, 248, 238, 0.9);
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(255, 253, 248, 0.98), rgba(248, 238, 224, 0.94));
+  overflow: hidden;
 }
 
 .projection-chart-wrap-combined {
-  padding: 14px 16px 10px;
+  padding: 0;
 }
 
 .projection-chart {
@@ -420,20 +421,17 @@ pre {
 }
 
 .projection-chart-combined {
-  height: 260px;
+  height: 380px;
 }
 
 .projection-chart-line {
   fill: none;
-  stroke: var(--accent);
-  stroke-width: 2.3;
+  stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .projection-chart-point {
-  fill: #fff7ed;
-  stroke: var(--accent-dark);
   stroke-width: 2;
 }
 
@@ -446,30 +444,75 @@ pre {
   letter-spacing: 0.03em;
 }
 
+.projection-grid-line {
+  stroke: rgba(61, 40, 27, 0.1);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.projection-y-label {
+  font-size: 11px;
+  fill: var(--muted);
+  font-family: Georgia, serif;
+}
+
+.projection-x-label {
+  font-size: 11.5px;
+  fill: var(--muted);
+  font-family: Georgia, serif;
+  font-weight: 700;
+}
+
+.projection-current-line {
+  stroke: rgba(61, 40, 27, 0.35);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+}
+
+.projection-current-label {
+  font-size: 10.5px;
+  fill: var(--muted);
+  font-family: Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.projection-end-label {
+  font-size: 11px;
+  font-family: Georgia, serif;
+  font-weight: 700;
+}
+
+.projection-end-label-pct {
+  font-size: 10px;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
 .projection-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 14px;
-  margin-top: 14px;
+  margin-top: 18px;
 }
 
 .projection-legend-item {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 6px 14px;
   border: 1px solid rgba(126, 76, 40, 0.14);
   border-radius: 999px;
   background: rgba(255, 250, 242, 0.82);
-  font-size: 0.84rem;
-  color: var(--muted);
+  font-size: 0.86rem;
+  color: var(--text);
 }
 
 .projection-legend-dot {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   border-radius: 999px;
-  flex: 0 0 10px;
+  flex: 0 0 12px;
 }
 
 .details {
@@ -557,7 +600,7 @@ pre {
   }
 
   .projection-chart-combined {
-    height: 210px;
+    height: 300px;
   }
 
   .projection-chart-labels {

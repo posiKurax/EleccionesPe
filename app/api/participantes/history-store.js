@@ -1,10 +1,37 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
-const HISTORY_DIR = process.env.ONPE_HISTORY_DIR
+const PRIMARY_HISTORY_DIR = process.env.ONPE_HISTORY_DIR
   ? path.resolve(process.env.ONPE_HISTORY_DIR)
   : path.join(process.cwd(), "data");
-const HISTORY_FILE = path.join(HISTORY_DIR, "onpe-participantes-history.jsonl");
+const FALLBACK_HISTORY_DIR = path.join("/tmp", "onpe-history");
+
+let HISTORY_DIR = PRIMARY_HISTORY_DIR;
+let HISTORY_FILE = path.join(HISTORY_DIR, "onpe-participantes-history.jsonl");
+
+function shouldFallbackToTmp(error) {
+  return error?.code === "EACCES" || error?.code === "EROFS";
+}
+
+function switchToFallbackHistoryDir() {
+  if (HISTORY_DIR === FALLBACK_HISTORY_DIR) return;
+  HISTORY_DIR = FALLBACK_HISTORY_DIR;
+  HISTORY_FILE = path.join(HISTORY_DIR, "onpe-participantes-history.jsonl");
+}
+
+async function ensureHistoryDir() {
+  try {
+    await fs.mkdir(HISTORY_DIR, { recursive: true });
+  } catch (error) {
+    if (shouldFallbackToTmp(error) && HISTORY_DIR !== FALLBACK_HISTORY_DIR) {
+      switchToFallbackHistoryDir();
+      await fs.mkdir(HISTORY_DIR, { recursive: true });
+      return;
+    }
+
+    throw error;
+  }
+}
 
 function parseLine(line) {
   if (!line) return null;
@@ -17,11 +44,13 @@ function parseLine(line) {
 }
 
 export async function appendHistorySnapshot(snapshot) {
-  await fs.mkdir(HISTORY_DIR, { recursive: true });
+  await ensureHistoryDir();
   await fs.appendFile(HISTORY_FILE, `${JSON.stringify(snapshot)}\n`, "utf8");
 }
 
 export async function readLatestHistorySnapshot() {
+  await ensureHistoryDir();
+
   try {
     const content = await fs.readFile(HISTORY_FILE, "utf8");
     const lines = content.split("\n").filter(Boolean);
@@ -39,6 +68,8 @@ export async function readLatestHistorySnapshot() {
 }
 
 export async function readHistorySnapshots(limit = 100) {
+  await ensureHistoryDir();
+
   try {
     const content = await fs.readFile(HISTORY_FILE, "utf8");
     const parsedEntries = content

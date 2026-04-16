@@ -1,7 +1,9 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
-const HISTORY_DIR = path.join(process.cwd(), "data");
+const HISTORY_DIR = process.env.ONPE_HISTORY_DIR
+  ? path.resolve(process.env.ONPE_HISTORY_DIR)
+  : path.join(process.cwd(), "data");
 const HISTORY_FILE = path.join(HISTORY_DIR, "onpe-participantes-history.jsonl");
 
 function parseLine(line) {

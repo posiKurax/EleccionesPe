@@ -11,7 +11,10 @@ App en `Next.js` que consulta el endpoint de participantes presidenciales de ONP
 ONPE_ELECCION_ID=10
 ONPE_TIPO_FILTRO=eleccion
 ONPE_CF_CLEARANCE=tu_cookie_aqui
+ONPE_HISTORY_DIR=./data
 ```
+
+`ONPE_HISTORY_DIR` es opcional en local. Si no se define, la app usa `./data`.
 
 ## Ejecutar
 
@@ -33,3 +36,19 @@ Luego abre `http://localhost:3000`.
 ## Nota importante
 
 La cookie `cf_clearance` suele expirar. Cuando eso pase, la API interna empezara a devolver error hasta que reemplaces el valor en `.env.local`.
+
+## Despliegue rapido en Render
+
+1. Crea un `Web Service` desde tu repo de GitHub.
+2. Configura:
+	- Build Command: `npm install && npm run build`
+	- Start Command: `npm run start`
+3. En `Environment` agrega:
+	- `ONPE_ELECCION_ID=10`
+	- `ONPE_TIPO_FILTRO=eleccion`
+	- `ONPE_CF_CLEARANCE=...`
+	- `ONPE_HISTORY_DIR=/var/data`
+4. Agrega un `Persistent Disk` y montalo en `/var/data`.
+5. Despliega.
+
+Sin disco persistente, el historial puede perderse al reiniciar/recrear la instancia.
